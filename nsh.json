@@ -1,0 +1,6 @@
+{
+  "nsh": ">=0.10",
+  "exports": {
+    "nsh-aincrad": "tsx/index.ts"
+  }
+}

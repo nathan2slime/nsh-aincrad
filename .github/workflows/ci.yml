@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  platform-tests:
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Linux D-Bus headers
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - run: cargo test --locked
+      - run: cargo test --locked --no-default-features
+      - run: node --test tsx/index.test.mjs
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux D-Bus headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
+            sdkmanager "platforms;android-35"
+          fi
+      - name: Check both Android feature sets
+        run: |
+          rustup target add aarch64-linux-android
+          cargo check --locked --target aarch64-linux-android
+          cargo check --locked --target aarch64-linux-android --no-default-features
+      - name: Build and inspect JARs
+        run: |
+          bash scripts/build-android-jars.sh
+          python3 scripts/verify-package.py

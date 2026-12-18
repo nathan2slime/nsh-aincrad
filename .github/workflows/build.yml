@@ -1,0 +1,46 @@
+name: Build NSH library bundle
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install Linux D-Bus headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libdbus-1-dev pkg-config
+      - name: Verify Android SDK
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-35/android.jar" ]; then
+            sdkmanager "platforms;android-35"
+          fi
+      - name: Build Android JARs
+        run: |
+          bash scripts/build-android-jars.sh
+          python3 scripts/verify-package.py
+      - name: Check Rust and TSX
+        run: |
+          cargo test --locked
+          cargo test --locked --no-default-features
+          node --test tsx/index.test.mjs
+      - name: Stage NSH package
+        run: |
+          mkdir -p dist/nsh-aincrad
+          cp Cargo.toml Cargo.lock nsh.json README.md dist/nsh-aincrad/
+          cp -R src tsx android scripts dist/nsh-aincrad/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nsh-aincrad-${{ github.ref_name }}
+          path: dist/nsh-aincrad/
+          if-no-files-found: error
